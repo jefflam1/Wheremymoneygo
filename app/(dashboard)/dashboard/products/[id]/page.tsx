@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useMemo } from "react";
+import { use, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useQuery } from "convex/react";
@@ -20,6 +20,7 @@ import {
   DollarSign,
 } from "lucide-react";
 import { formatMoney, DEFAULT_CURRENCY } from "@/lib/currencies";
+import { CurrencyFilter } from "@/components/currency-filter";
 
 export default function ProductDetailPage({
   params,
@@ -29,10 +30,15 @@ export default function ProductDetailPage({
   const { id } = use(params);
   const router = useRouter();
   const { user } = useCurrentUser();
-  const currency = user?.currency ?? DEFAULT_CURRENCY;
+  const [viewCurrency, setViewCurrency] = useState<string | null>(null);
+
+  // Price history is filtered to one currency, since prices paid in different
+  // currencies have no meaningful low/high/average between them.
+  const currency = viewCurrency ?? user?.currency ?? DEFAULT_CURRENCY;
 
   const product = useQuery(api.products.getProductById, {
     productId: id as Id<"products">,
+    currency,
   });
   const categories = useQuery(
     api.categories.getCategories,
@@ -102,6 +108,14 @@ export default function ProductDetailPage({
           </div>
         </CardContent>
       </Card>
+
+      {user && (
+        <CurrencyFilter
+          userId={user._id}
+          value={currency}
+          onChange={setViewCurrency}
+        />
+      )}
 
       {/* Stats */}
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">

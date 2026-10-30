@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query, QueryCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
+import { getBaseCurrency } from "./currency";
 
 export const getCategoryBreakdown = query({
   args: {
@@ -8,9 +9,12 @@ export const getCategoryBreakdown = query({
     startDate: v.number(),
     endDate: v.number(),
     paymentMethod: v.optional(v.string()),
+    currency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const receipts = await fetchReceiptsInRange(ctx, args);
+    const base = await getBaseCurrency(ctx, args.userId);
+    const currency = args.currency ?? base;
+    const receipts = await fetchReceiptsInRange(ctx, args, currency, base);
 
     const categories = await ctx.db
       .query("categories")
@@ -54,6 +58,7 @@ export const getCategoryBreakdown = query({
     }
 
     return {
+      currency,
       grandTotal,
       categories: Array.from(totals.entries())
         .map(([slug, data]) => ({
@@ -68,8 +73,10 @@ export const getCategoryBreakdown = query({
   },
 });
 
-// Receipts for a user in [startDate, endDate), optionally narrowed to a single
-// payment method. Shared by the stats queries.
+// Receipts for a user in [startDate, endDate) that are denominated in
+// `currency`, optionally narrowed to a single payment method. Receipts predating
+// the per-receipt currency field count as being in `base`. Shared by the stats
+// queries, which are all single-currency by design.
 async function fetchReceiptsInRange(
   ctx: QueryCtx,
   args: {
@@ -77,7 +84,9 @@ async function fetchReceiptsInRange(
     startDate: number;
     endDate: number;
     paymentMethod?: string;
-  }
+  },
+  currency: string,
+  base: string
 ) {
   const receipts = await ctx.db
     .query("receipts")
@@ -89,9 +98,12 @@ async function fetchReceiptsInRange(
     )
     .collect();
 
-  return args.paymentMethod === undefined
-    ? receipts
-    : receipts.filter((r) => r.paymentMethod === args.paymentMethod);
+  return receipts.filter(
+    (r) =>
+      (r.currency ?? base) === currency &&
+      (args.paymentMethod === undefined ||
+        r.paymentMethod === args.paymentMethod)
+  );
 }
 
 // Build slug -> name and slug -> top-level parent slug maps for a user's
@@ -125,9 +137,16 @@ export const getCategoryDetail = query({
     endDate: v.number(),
     parentSlug: v.string(),
     paymentMethod: v.optional(v.string()),
+    currency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const receipts = await fetchReceiptsInRange(ctx, args);
+    const base = await getBaseCurrency(ctx, args.userId);
+    const receipts = await fetchReceiptsInRange(
+      ctx,
+      args,
+      args.currency ?? base,
+      base
+    );
 
     const { slugToName, slugToParentSlug } = await buildCategoryMaps(
       ctx,
@@ -201,9 +220,16 @@ export const getMonthlyTrend = query({
     startDate: v.number(),
     endDate: v.number(),
     paymentMethod: v.optional(v.string()),
+    currency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const receipts = await fetchReceiptsInRange(ctx, args);
+    const base = await getBaseCurrency(ctx, args.userId);
+    const receipts = await fetchReceiptsInRange(
+      ctx,
+      args,
+      args.currency ?? base,
+      base
+    );
 
     // Seed a bucket for every month in the range.
     const buckets = new Map<string, { year: number; month: number; total: number }>();

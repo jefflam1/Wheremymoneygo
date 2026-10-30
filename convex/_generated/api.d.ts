@@ -10,6 +10,7 @@
 
 import type * as budgets from "../budgets.js";
 import type * as categories from "../categories.js";
+import type * as currency from "../currency.js";
 import type * as migrations from "../migrations.js";
 import type * as productMatching from "../productMatching.js";
 import type * as products from "../products.js";
@@ -26,6 +27,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   budgets: typeof budgets;
   categories: typeof categories;
+  currency: typeof currency;
   migrations: typeof migrations;
   productMatching: typeof productMatching;
   products: typeof products;

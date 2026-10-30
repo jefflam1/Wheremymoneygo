@@ -34,6 +34,7 @@ import {
   colorForIndex,
 } from "@/components/category-pie-chart";
 import { MonthlyTrendChart } from "@/components/monthly-trend-chart";
+import { CurrencyFilter } from "@/components/currency-filter";
 
 const TREND_MONTHS = 6;
 
@@ -127,6 +128,7 @@ export default function StatsPage() {
   const [pickerYear, setPickerYear] = useState(now.getFullYear());
   // null = all payment methods
   const [paymentMethod, setPaymentMethod] = useState<string | null>(null);
+  const [viewCurrency, setViewCurrency] = useState<string | null>(null);
 
   const periodValid =
     periodStart !== "" &&
@@ -185,6 +187,11 @@ export default function StatsPage() {
 
   const rangeReady = duration !== "period" || periodValid;
 
+  // Every figure on this page is scoped to one currency; null means the user's
+  // base currency.
+  const baseCurrency = user?.currency ?? DEFAULT_CURRENCY;
+  const activeCurrency = viewCurrency ?? baseCurrency;
+
   const breakdown = useQuery(
     api.stats.getCategoryBreakdown,
     user?._id && rangeReady
@@ -193,6 +200,7 @@ export default function StatsPage() {
           startDate,
           endDate,
           paymentMethod: paymentMethod ?? undefined,
+          currency: activeCurrency,
         }
       : "skip"
   );
@@ -205,6 +213,7 @@ export default function StatsPage() {
           startDate: trendStart,
           endDate: trendEnd,
           paymentMethod: paymentMethod ?? undefined,
+          currency: activeCurrency,
         }
       : "skip"
   );
@@ -293,7 +302,7 @@ export default function StatsPage() {
     );
   }
 
-  const currency = user.currency ?? DEFAULT_CURRENCY;
+  const currency = activeCurrency;
   const slices = breakdown?.categories ?? [];
   const hasData = slices.length > 0 && breakdown!.grandTotal > 0;
 
@@ -332,6 +341,14 @@ export default function StatsPage() {
           </button>
         </div>
       )}
+
+      {/* Stats never mix currencies, so this scopes the whole page. */}
+      <CurrencyFilter
+        userId={user._id}
+        value={currency}
+        onChange={setViewCurrency}
+        className="px-4 pb-2"
+      />
 
       {/* Payment method filter, with the duration dropdown pinned at the end */}
       <div className="flex items-center gap-2 px-4 pb-2">
@@ -456,14 +473,28 @@ export default function StatsPage() {
           {/* Budget progress — hidden while filtered or off the monthly view,
               since budgets are monthly amounts covering all spending and
               comparing them to a payment method or another range misleads */}
-          {paymentMethod === null && duration === "monthly" && (
-            <BudgetProgress
-              budgets={budgets ?? []}
-              grandTotal={breakdown.grandTotal}
-              categoryTotals={slices}
-              currency={currency}
-            />
-          )}
+          {paymentMethod === null &&
+            duration === "monthly" &&
+            (currency === baseCurrency ? (
+              <BudgetProgress
+                budgets={budgets ?? []}
+                grandTotal={breakdown.grandTotal}
+                categoryTotals={slices}
+                currency={currency}
+              />
+            ) : (
+              (budgets ?? []).length > 0 && (
+                <div className="px-4 py-6 border-t border-border/60">
+                  <p className="text-xs uppercase text-muted-foreground mb-2">
+                    Budgets
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Your budgets are set in {baseCurrency}, so they don&apos;t
+                    apply to {currency} spending.
+                  </p>
+                </div>
+              )
+            ))}
 
           {/* Spending trend */}
           {trend && trend.length > 0 && (
@@ -588,6 +619,7 @@ function CategoryDetail({
     endDate,
     parentSlug,
     paymentMethod,
+    currency,
   });
 
   if (!detail) {

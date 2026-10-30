@@ -50,13 +50,44 @@ interface ReceiptWithItems {
   total: number;
   date: number;
   paymentMethod?: string;
+  currency?: string;
   items: ReceiptItem[];
+}
+
+interface CurrencyTotal {
+  currency: string;
+  total: number;
 }
 
 interface DayGroup {
   dateKey: string;
-  dayTotal: number;
+  dayTotals: CurrencyTotal[];
   receipts: ReceiptWithItems[];
+}
+
+// Totals are never mixed across currencies — adding £10 to HK$100 gives a
+// number in no unit at all. Receipts stored before the currency field existed
+// count as the user's base currency, which sorts first so the common
+// single-currency case still reads as one figure.
+function sumByCurrency(
+  receipts: { total: number; currency?: string }[],
+  base: string
+): CurrencyTotal[] {
+  const totals = new Map<string, number>();
+  for (const receipt of receipts) {
+    const code = receipt.currency ?? base;
+    totals.set(code, (totals.get(code) ?? 0) + receipt.total);
+  }
+  return Array.from(totals.entries())
+    .map(([currency, total]) => ({ currency, total }))
+    .sort((a, b) =>
+      a.currency === base ? -1 : b.currency === base ? 1 : b.total - a.total
+    );
+}
+
+function formatTotals(totals: CurrencyTotal[], base: string): string {
+  if (totals.length === 0) return formatMoney(0, base);
+  return totals.map((t) => formatMoney(t.total, t.currency)).join(" · ");
 }
 
 function CollapsibleReceipt({
@@ -69,6 +100,8 @@ function CollapsibleReceipt({
   categoryLabels: Map<string, string>;
 }) {
   const [expanded, setExpanded] = useState(false);
+  // The receipt's own currency, falling back to the user's base.
+  const receiptCurrency = receipt.currency ?? currency;
 
   return (
     <div>
@@ -93,7 +126,7 @@ function CollapsibleReceipt({
           <p className="text-sm font-medium truncate">{receipt.storeName}</p>
         </div>
         <span className="text-sm font-semibold tabular-nums shrink-0 text-red-500">
-          {formatMoney(receipt.total, currency)}
+          {formatMoney(receipt.total, receiptCurrency)}
         </span>
       </div>
 
@@ -119,7 +152,7 @@ function CollapsibleReceipt({
             </div>
             <span className="text-[13px] text-muted-foreground tabular-nums shrink-0">
               {item.quantity > 1 && `${item.quantity}x `}
-              {formatMoney(item.price * item.quantity, currency)}
+              {formatMoney(item.price * item.quantity, receiptCurrency)}
             </span>
           </Link>
         ))}
@@ -163,28 +196,34 @@ export default function DashboardPage() {
     return map;
   }, [categories]);
 
-  const { dayGroups, monthTotal, receiptCount } = useMemo(() => {
-    if (!receiptsWithItems) return { dayGroups: [] as DayGroup[], monthTotal: 0, receiptCount: 0 };
-    const groups = new Map<string, DayGroup>();
-    let total = 0;
+  const baseCurrency = user?.currency ?? DEFAULT_CURRENCY;
 
+  const { dayGroups, monthTotals, receiptCount } = useMemo(() => {
+    if (!receiptsWithItems)
+      return {
+        dayGroups: [] as DayGroup[],
+        monthTotals: [] as CurrencyTotal[],
+        receiptCount: 0,
+      };
+
+    const groups = new Map<string, ReceiptWithItems[]>();
     for (const receipt of receiptsWithItems) {
       const dateKey = toDateKey(receipt.date);
-      if (!groups.has(dateKey)) {
-        groups.set(dateKey, { dateKey, dayTotal: 0, receipts: [] });
-      }
-      const group = groups.get(dateKey)!;
-      group.dayTotal += receipt.total;
-      group.receipts.push(receipt);
-      total += receipt.total;
+      const bucket = groups.get(dateKey) ?? [];
+      bucket.push(receipt);
+      groups.set(dateKey, bucket);
     }
 
     return {
-      dayGroups: Array.from(groups.values()),
-      monthTotal: total,
+      dayGroups: Array.from(groups.entries()).map(([dateKey, receipts]) => ({
+        dateKey,
+        dayTotals: sumByCurrency(receipts, baseCurrency),
+        receipts,
+      })),
+      monthTotals: sumByCurrency(receiptsWithItems, baseCurrency),
       receiptCount: receiptsWithItems.length,
     };
-  }, [receiptsWithItems]);
+  }, [receiptsWithItems, baseCurrency]);
 
   const goToPrevMonth = () => {
     if (month === 0) {
@@ -243,7 +282,7 @@ export default function DashboardPage() {
           <div>
             <p className="text-[10px] text-muted-foreground uppercase">Expenses</p>
             <p className="text-sm font-semibold text-red-500">
-              {formatMoney(monthTotal, currency)}
+              {formatTotals(monthTotals, currency)}
             </p>
           </div>
           <div>
@@ -289,7 +328,7 @@ export default function DashboardPage() {
                     </span>
                   </div>
                   <span className="text-sm font-semibold text-red-500">
-                    {formatMoney(group.dayTotal, currency)}
+                    {formatTotals(group.dayTotals, currency)}
                   </span>
                 </div>
 
@@ -324,7 +363,7 @@ export default function DashboardPage() {
                         <p className="text-sm truncate">{receipt.storeName}</p>
                       </div>
                       <span className="text-sm font-medium tabular-nums shrink-0 text-red-500">
-                        {formatMoney(receipt.total, currency)}
+                        {formatMoney(receipt.total, receipt.currency ?? currency)}
                       </span>
                     </Link>
                   )

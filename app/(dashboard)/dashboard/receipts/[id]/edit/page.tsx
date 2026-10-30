@@ -85,6 +85,7 @@ export default function EditReceiptPage({
           paidByFriends: receipt.paidByFriends ?? undefined,
           total: receipt.total,
           paymentMethod: receipt.paymentMethod ?? undefined,
+          currency,
         }}
         imageId={receipt.imageId ?? undefined}
         fileMimeType={receipt.fileMimeType ?? undefined}

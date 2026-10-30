@@ -409,7 +409,9 @@ function CurrencySelector({ userId, currentCurrency }: { userId: Id<"users">; cu
         </SelectContent>
       </Select>
       <p className="text-sm text-muted-foreground">
-        This currency will be used for all new receipts and displayed across the app.
+        Your base currency: the default for new receipts, and the one your
+        budgets are set in. Each receipt keeps the currency it was saved with, so
+        changing this won&apos;t relabel receipts you&apos;ve already entered.
       </p>
     </div>
   );
@@ -778,7 +780,8 @@ export default function SettingsPage() {
             Budgets
           </CardTitle>
           <CardDescription>
-            Set monthly spending limits overall and per category
+            Set monthly spending limits overall and per category, in your base
+            currency
           </CardDescription>
         </CardHeader>
         <CardContent>

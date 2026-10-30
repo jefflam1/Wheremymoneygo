@@ -21,24 +21,32 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { formatMoney, DEFAULT_CURRENCY } from "@/lib/currencies";
+import { CurrencyFilter } from "@/components/currency-filter";
 
 export default function ProductsPage() {
   const { user, isLoading: userLoading } = useCurrentUser();
   const [searchTerm, setSearchTerm] = useState("");
+  const [viewCurrency, setViewCurrency] = useState<string | null>(null);
+
+  // Prices are only comparable within one currency, so the whole library is
+  // scoped to one. Null means the user's base currency.
+  const activeCurrency = viewCurrency ?? user?.currency ?? DEFAULT_CURRENCY;
 
   const products = useQuery(
     api.products.getProducts,
-    user?._id ? { userId: user._id, limit: 100 } : "skip"
+    user?._id
+      ? { userId: user._id, limit: 100, currency: activeCurrency }
+      : "skip"
   );
 
   const priceComparisons = useQuery(
     api.products.getPriceComparison,
-    user?._id ? { userId: user._id } : "skip"
+    user?._id ? { userId: user._id, currency: activeCurrency } : "skip"
   );
 
   const recurring = useQuery(
     api.products.getRecurringPurchases,
-    user?._id ? { userId: user._id } : "skip"
+    user?._id ? { userId: user._id, currency: activeCurrency } : "skip"
   );
 
   const filteredProducts = products?.filter((product) =>
@@ -57,7 +65,7 @@ export default function ProductsPage() {
     );
   }
 
-  const currency = user.currency ?? DEFAULT_CURRENCY;
+  const currency = activeCurrency;
 
   return (
     <div className="p-4 md:p-6 space-y-6">
@@ -68,6 +76,12 @@ export default function ProductsPage() {
           Track prices and find the best deals across stores
         </p>
       </div>
+
+      <CurrencyFilter
+        userId={user._id}
+        value={currency}
+        onChange={setViewCurrency}
+      />
 
       <Tabs defaultValue="products" className="space-y-6">
         <TabsList>

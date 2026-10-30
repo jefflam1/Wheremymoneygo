@@ -63,7 +63,6 @@ export default function ReceiptDetailPage({
   const { user } = useCurrentUser();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isCopying, setIsCopying] = useState(false);
-  const currency = user?.currency ?? DEFAULT_CURRENCY;
 
   // Tick line items to see their combined cost (e.g. what a friend owes).
   // Selections are itemId -> selected quantity (may be less than the line's
@@ -125,6 +124,9 @@ export default function ReceiptDetailPage({
   const receipt = useQuery(api.receipts.getReceiptById, {
     receiptId: id as Id<"receipts">,
   });
+  // The receipt's own currency wins; the user setting is only a fallback for
+  // receipts stored before the field existed.
+  const currency = receipt?.currency ?? user?.currency ?? DEFAULT_CURRENCY;
   const categories = useQuery(
     api.categories.getCategories,
     receipt?.userId ? { userId: receipt.userId } : "skip"

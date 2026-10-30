@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Trash2, Plus, Loader2, Image as ImageIcon, FileText } from "lucide-react";
-import { formatMoney, DEFAULT_CURRENCY } from "@/lib/currencies";
+import { formatMoney, DEFAULT_CURRENCY, CURRENCIES } from "@/lib/currencies";
 import { PAYMENT_METHODS, formatPaymentLabel } from "@/lib/payment-methods";
 import { ProductNameInput } from "@/components/product-name-input";
 
@@ -41,6 +41,7 @@ interface ReceiptFormData {
   paidByFriends?: number;
   total: number;
   paymentMethod?: string;
+  currency: string;
 }
 
 interface ReceiptFormProps {
@@ -124,6 +125,9 @@ export function ReceiptForm({
     paidByFriends: initialData?.paidByFriends ?? undefined,
     total: initialData?.total ?? 0,
     paymentMethod: initialData?.paymentMethod ?? undefined,
+    // Defaults to the user's base currency for a new receipt, but it's the
+    // receipt's own value once set, so changing the setting won't move it.
+    currency: initialData?.currency ?? currency,
   });
 
   const updateField = <K extends keyof ReceiptFormData>(
@@ -198,7 +202,7 @@ export function ReceiptForm({
         paidByFriends: formData.paidByFriends ?? undefined,
         total: formData.total,
         paymentMethod: formData.paymentMethod || undefined,
-        currency,
+        currency: formData.currency,
         items: formData.items
           .filter((item) => item.productName.trim() !== "")
           .map((item) => ({
@@ -499,6 +503,30 @@ export function ReceiptForm({
               />
             </div>
             <div className="space-y-2 col-span-2 sm:col-span-1">
+              <Label htmlFor="currency">Currency</Label>
+              <Select
+                value={formData.currency}
+                onValueChange={(value) =>
+                  updateField("currency", value ?? formData.currency)
+                }
+              >
+                <SelectTrigger id="currency" className="w-full">
+                  <SelectValue>
+                    {(value: string | null) => (
+                      <span className="truncate">{value ?? currency}</span>
+                    )}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {CURRENCIES.map((c) => (
+                    <SelectItem key={c.code} value={c.code}>
+                      {c.symbol} {c.name} ({c.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2 col-span-2 sm:col-span-1">
               <Label htmlFor="paymentMethod">Payment</Label>
               <Select
                 value={formData.paymentMethod ?? ""}
@@ -526,7 +554,7 @@ export function ReceiptForm({
           <div className="flex justify-between items-center pt-4 border-t">
             <span className="text-muted-foreground">Calculated Total:</span>
             <span className="text-xl font-bold">
-              {formatMoney(formData.total, currency)}
+              {formatMoney(formData.total, formData.currency)}
             </span>
           </div>
         </CardContent>

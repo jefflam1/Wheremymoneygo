@@ -88,6 +88,9 @@ export default defineSchema({
     storeName: v.string(),
     price: v.number(),
     date: v.number(),
+    // Copied from the parent receipt. Prices in different currencies are not
+    // comparable, so the price library filters on this rather than mixing them.
+    currency: v.optional(v.string()),
     userId: v.id("users"),
   })
     .index("by_product", ["productId"])

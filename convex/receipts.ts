@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { buildProductMatcher, normalizeProductName } from "./productMatching";
+import { getBaseCurrency } from "./currency";
 
 export const createReceipt = mutation({
   args: {
@@ -64,6 +65,7 @@ export const createReceipt = mutation({
         storeName: args.storeName,
         price: item.price,
         date: args.date,
+        currency: args.currency,
         userId: args.userId,
       });
     }
@@ -237,6 +239,7 @@ export const updateReceipt = mutation({
         storeName: args.storeName,
         price: item.price,
         date: args.date,
+        currency: args.currency,
         userId,
       });
     }
@@ -314,6 +317,37 @@ export const generateUploadUrl = mutation({
   },
 });
 
+export const getUserCurrencies = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const base = await getBaseCurrency(ctx, args.userId);
+    const receipts = await ctx.db
+      .query("receipts")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect();
+
+    const counts = new Map<string, number>();
+    for (const receipt of receipts) {
+      const code = receipt.currency ?? base;
+      counts.set(code, (counts.get(code) ?? 0) + 1);
+    }
+    // The base currency is always offered, even with no receipts in it yet.
+    if (!counts.has(base)) counts.set(base, 0);
+
+    return {
+      base,
+      currencies: Array.from(counts.entries())
+        .map(([code, receiptCount]) => ({ code, receiptCount }))
+        // Base first, then by how much the user uses them.
+        .sort((a, b) =>
+          a.code === base ? -1 : b.code === base ? 1 : b.receiptCount - a.receiptCount
+        ),
+    };
+  },
+});
+
+// NOTE: unused by the UI. Left as-is; it sums receipt totals across currencies,
+// so it needs the same per-currency treatment as stats.ts before being wired up.
 export const getReceiptStats = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {

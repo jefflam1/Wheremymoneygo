@@ -1,27 +1,34 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
+import { getBaseCurrency } from "./currency";
 
 export const getProducts = query({
   args: {
     userId: v.id("users"),
     limit: v.optional(v.number()),
+    currency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const limit = args.limit ?? 50;
+    const base = await getBaseCurrency(ctx, args.userId);
+    const currency = args.currency ?? base;
     const products = await ctx.db
       .query("products")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .order("desc")
       .take(limit);
 
-    // Get price info for each product
+    // Get price info for each product, in the requested currency only — a GBP
+    // price and an HKD price for the same product aren't comparable.
     const productsWithPrices = await Promise.all(
       products.map(async (product) => {
-        const priceHistory = await ctx.db
-          .query("priceHistory")
-          .withIndex("by_product", (q) => q.eq("productId", product._id))
-          .order("desc")
-          .collect();
+        const priceHistory = (
+          await ctx.db
+            .query("priceHistory")
+            .withIndex("by_product", (q) => q.eq("productId", product._id))
+            .order("desc")
+            .collect()
+        ).filter((ph) => (ph.currency ?? base) === currency);
 
         if (priceHistory.length === 0) {
           return {
@@ -88,16 +95,24 @@ export const searchProducts = query({
 });
 
 export const getProductById = query({
-  args: { productId: v.id("products") },
+  args: {
+    productId: v.id("products"),
+    currency: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const product = await ctx.db.get(args.productId);
     if (!product) return null;
 
-    const priceHistory = await ctx.db
-      .query("priceHistory")
-      .withIndex("by_product", (q) => q.eq("productId", args.productId))
-      .order("desc")
-      .collect();
+    const base = await getBaseCurrency(ctx, product.userId);
+    const currency = args.currency ?? base;
+
+    const priceHistory = (
+      await ctx.db
+        .query("priceHistory")
+        .withIndex("by_product", (q) => q.eq("productId", args.productId))
+        .order("desc")
+        .collect()
+    ).filter((ph) => (ph.currency ?? base) === currency);
 
     // Group by store
     const byStore: Record<
@@ -131,6 +146,7 @@ export const getProductById = query({
 
     return {
       ...product,
+      currency,
       priceHistory: priceHistory.slice(0, 20),
       storeComparison,
       stats: {
@@ -146,8 +162,14 @@ export const getProductById = query({
 });
 
 export const getPriceComparison = query({
-  args: { userId: v.id("users") },
+  args: {
+    userId: v.id("users"),
+    currency: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
+    const base = await getBaseCurrency(ctx, args.userId);
+    const currency = args.currency ?? base;
+
     // Get products with price variations across stores
     const products = await ctx.db
       .query("products")
@@ -156,10 +178,12 @@ export const getPriceComparison = query({
 
     const comparisons = await Promise.all(
       products.map(async (product) => {
-        const priceHistory = await ctx.db
-          .query("priceHistory")
-          .withIndex("by_product", (q) => q.eq("productId", product._id))
-          .collect();
+        const priceHistory = (
+          await ctx.db
+            .query("priceHistory")
+            .withIndex("by_product", (q) => q.eq("productId", product._id))
+            .collect()
+        ).filter((ph) => (ph.currency ?? base) === currency);
 
         const storeMap: Record<string, number[]> = {};
         for (const ph of priceHistory) {
@@ -216,8 +240,14 @@ function frequencyLabel(avgIntervalDays: number): string {
 // Detect products bought repeatedly at a fairly regular cadence, estimate how
 // often they're purchased, and predict when the next purchase is due.
 export const getRecurringPurchases = query({
-  args: { userId: v.id("users") },
+  args: {
+    userId: v.id("users"),
+    currency: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
+    const base = await getBaseCurrency(ctx, args.userId);
+    const currency = args.currency ?? base;
+
     const products = await ctx.db
       .query("products")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -225,10 +255,12 @@ export const getRecurringPurchases = query({
 
     const recurring = await Promise.all(
       products.map(async (product) => {
-        const priceHistory = await ctx.db
-          .query("priceHistory")
-          .withIndex("by_product", (q) => q.eq("productId", product._id))
-          .collect();
+        const priceHistory = (
+          await ctx.db
+            .query("priceHistory")
+            .withIndex("by_product", (q) => q.eq("productId", product._id))
+            .collect()
+        ).filter((ph) => (ph.currency ?? base) === currency);
 
         // Distinct purchase days, oldest first.
         const days = [...new Set(priceHistory.map((ph) => ph.date))].sort(
