@@ -2,13 +2,14 @@ import { v } from "convex/values";
 import { query, QueryCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { getBaseCurrency } from "./currency";
+import { normalizePaymentMethod } from "../lib/payment-methods";
 
 export const getCategoryBreakdown = query({
   args: {
     userId: v.id("users"),
     startDate: v.number(),
     endDate: v.number(),
-    paymentMethod: v.optional(v.string()),
+    paymentMethods: v.optional(v.array(v.string())),
     currency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -74,16 +75,17 @@ export const getCategoryBreakdown = query({
 });
 
 // Receipts for a user in [startDate, endDate) that are denominated in
-// `currency`, optionally narrowed to a single payment method. Receipts predating
-// the per-receipt currency field count as being in `base`. Shared by the stats
-// queries, which are all single-currency by design.
+// `currency`, optionally narrowed to any of the given payment methods (none or
+// an empty list means all). Receipts predating the per-receipt currency field
+// count as being in `base`. Shared by the stats queries, which are all
+// single-currency by design.
 async function fetchReceiptsInRange(
   ctx: QueryCtx,
   args: {
     userId: Id<"users">;
     startDate: number;
     endDate: number;
-    paymentMethod?: string;
+    paymentMethods?: string[];
   },
   currency: string,
   base: string
@@ -98,12 +100,17 @@ async function fetchReceiptsInRange(
     )
     .collect();
 
-  return receipts.filter(
-    (r) =>
-      (r.currency ?? base) === currency &&
-      (args.paymentMethod === undefined ||
-        r.paymentMethod === args.paymentMethod)
-  );
+  const methods =
+    args.paymentMethods && args.paymentMethods.length > 0
+      ? new Set(args.paymentMethods)
+      : null;
+
+  return receipts.filter((r) => {
+    if ((r.currency ?? base) !== currency) return false;
+    if (!methods) return true;
+    const method = normalizePaymentMethod(r.paymentMethod);
+    return method !== undefined && methods.has(method);
+  });
 }
 
 // Build slug -> name and slug -> top-level parent slug maps for a user's
@@ -136,7 +143,7 @@ export const getCategoryDetail = query({
     startDate: v.number(),
     endDate: v.number(),
     parentSlug: v.string(),
-    paymentMethod: v.optional(v.string()),
+    paymentMethods: v.optional(v.array(v.string())),
     currency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -219,7 +226,7 @@ export const getMonthlyTrend = query({
     userId: v.id("users"),
     startDate: v.number(),
     endDate: v.number(),
-    paymentMethod: v.optional(v.string()),
+    paymentMethods: v.optional(v.array(v.string())),
     currency: v.optional(v.string()),
   },
   handler: async (ctx, args) => {

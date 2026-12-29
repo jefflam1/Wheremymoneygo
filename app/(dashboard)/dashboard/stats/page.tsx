@@ -126,8 +126,19 @@ export default function StatsPage() {
   const [periodEnd, setPeriodEnd] = useState(() => toDateInput(Date.now()));
   const [showPicker, setShowPicker] = useState(false);
   const [pickerYear, setPickerYear] = useState(now.getFullYear());
-  // null = all payment methods
-  const [paymentMethod, setPaymentMethod] = useState<string | null>(null);
+  // Selected payment methods; empty = all. Kept in PAYMENT_METHODS order so
+  // the query args don't depend on the order chips were tapped.
+  const [paymentMethods, setPaymentMethods] = useState<string[]>([]);
+  const togglePaymentMethod = (value: string) =>
+    setPaymentMethods((prev) => {
+      const next = prev.includes(value)
+        ? prev.filter((v) => v !== value)
+        : [...prev, value];
+      return PAYMENT_METHODS.map((m) => m.value as string).filter((v) =>
+        next.includes(v)
+      );
+    });
+  const paymentFilter = paymentMethods.length > 0 ? paymentMethods : undefined;
   const [viewCurrency, setViewCurrency] = useState<string | null>(null);
 
   const periodValid =
@@ -199,7 +210,7 @@ export default function StatsPage() {
           userId: user._id,
           startDate,
           endDate,
-          paymentMethod: paymentMethod ?? undefined,
+          paymentMethods: paymentFilter,
           currency: activeCurrency,
         }
       : "skip"
@@ -212,7 +223,7 @@ export default function StatsPage() {
           userId: user._id,
           startDate: trendStart,
           endDate: trendEnd,
-          paymentMethod: paymentMethod ?? undefined,
+          paymentMethods: paymentFilter,
           currency: activeCurrency,
         }
       : "skip"
@@ -354,10 +365,11 @@ export default function StatsPage() {
       <div className="flex items-center gap-2 px-4 pb-2">
         <div className="flex flex-1 gap-2 overflow-x-auto min-w-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
-            onClick={() => setPaymentMethod(null)}
+            onClick={() => setPaymentMethods([])}
+            aria-pressed={paymentMethods.length === 0}
             className={cn(
               "shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              paymentMethod === null
+              paymentMethods.length === 0
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border hover:bg-muted"
             )}
@@ -367,14 +379,11 @@ export default function StatsPage() {
           {PAYMENT_METHODS.map((method) => (
             <button
               key={method.value}
-              onClick={() =>
-                setPaymentMethod(
-                  paymentMethod === method.value ? null : method.value
-                )
-              }
+              onClick={() => togglePaymentMethod(method.value)}
+              aria-pressed={paymentMethods.includes(method.value)}
               className={cn(
                 "shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                paymentMethod === method.value
+                paymentMethods.includes(method.value)
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border hover:bg-muted"
               )}
@@ -453,7 +462,10 @@ export default function StatsPage() {
         <div className="px-4 py-16 text-center">
           <PieChartIcon className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
           <p className="text-muted-foreground">
-            No {paymentMethod ? `${formatPaymentLabel(paymentMethod)} ` : ""}
+            No{" "}
+            {paymentMethods.length > 0
+              ? `${paymentMethods.map(formatPaymentLabel).join(" or ")} `
+              : ""}
             spending recorded in {rangeLabel}
           </p>
         </div>
@@ -473,7 +485,7 @@ export default function StatsPage() {
           {/* Budget progress — hidden while filtered or off the monthly view,
               since budgets are monthly amounts covering all spending and
               comparing them to a payment method or another range misleads */}
-          {paymentMethod === null &&
+          {paymentMethods.length === 0 &&
             duration === "monthly" &&
             (currency === baseCurrency ? (
               <BudgetProgress
@@ -581,7 +593,7 @@ export default function StatsPage() {
                         parentSlug={selectedCategory.slug}
                         startDate={startDate}
                         endDate={endDate}
-                        paymentMethod={paymentMethod ?? undefined}
+                        paymentMethods={paymentFilter}
                         currency={currency}
                       />
                     )}
@@ -601,7 +613,7 @@ interface CategoryDetailProps {
   parentSlug: string;
   startDate: number;
   endDate: number;
-  paymentMethod?: string;
+  paymentMethods?: string[];
   currency: string;
 }
 
@@ -610,7 +622,7 @@ function CategoryDetail({
   parentSlug,
   startDate,
   endDate,
-  paymentMethod,
+  paymentMethods,
   currency,
 }: CategoryDetailProps) {
   const detail = useQuery(api.stats.getCategoryDetail, {
@@ -618,7 +630,7 @@ function CategoryDetail({
     startDate,
     endDate,
     parentSlug,
-    paymentMethod,
+    paymentMethods,
     currency,
   });
 
