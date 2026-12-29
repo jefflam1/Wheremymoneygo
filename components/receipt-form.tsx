@@ -167,7 +167,7 @@ export function ReceiptForm({
   // Total suggested by the line items: items − discount + tax − paid by friends.
   const calculateTotal = () => {
     const itemsTotal = formData.items.reduce(
-      (sum, item) => sum + item.price * item.quantity,
+      (sum, item) => sum + item.price * (item.quantity || 1),
       0
     );
     const discount = formData.discount ?? 0;
@@ -208,7 +208,7 @@ export function ReceiptForm({
           .map((item) => ({
             productName: item.productName,
             price: item.price ?? 0,
-            quantity: item.quantity ?? 1,
+            quantity: item.quantity || 1,
             category: item.category || undefined,
           })),
       };
@@ -365,10 +365,21 @@ export function ReceiptForm({
                   <Input
                     type="number"
                     min="1"
-                    value={item.quantity}
+                    // 0 stands for "cleared": the field shows empty so the
+                    // value can be deleted and retyped. It counts as 1 in
+                    // the total and on submit, and blur fills it back in.
+                    value={item.quantity || ""}
                     onChange={(e) =>
-                      updateItem(index, "quantity", parseInt(e.target.value) || 1)
+                      updateItem(
+                        index,
+                        "quantity",
+                        Math.max(0, parseInt(e.target.value) || 0)
+                      )
                     }
+                    onBlur={() => {
+                      if (!item.quantity) updateItem(index, "quantity", 1);
+                    }}
+                    placeholder="1"
                   />
                 </div>
                 <div className="space-y-2">
